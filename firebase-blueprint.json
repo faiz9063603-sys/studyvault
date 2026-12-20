@@ -1,0 +1,295 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered student or administrator profile with PII isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "university": { "type": "string", "maxLength": 160 },
+        "degreeCode": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Server-verified administrator role marker keyed by user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Degree": {
+      "title": "Degree",
+      "description": "Academic degree program such as BSCS, BSIT, SE, CS, or BBA.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 600 },
+        "department": { "type": "string", "maxLength": 120 },
+        "semestersCount": { "type": "integer" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "university": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "description", "semestersCount", "createdAt", "updatedAt"]
+    },
+    "Semester": {
+      "title": "Semester",
+      "description": "Semester section (1 to 8) belonging to a degree program.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "degreeId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "number": { "type": "integer" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "focus": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["id", "degreeId", "number", "title"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Course or subject inside a degree semester.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "degreeId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "degreeCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "semesterNumber": { "type": "integer" },
+        "code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 400 },
+        "creditHours": { "type": "integer" },
+        "university": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "degreeId", "degreeCode", "semesterNumber", "name", "createdAt", "updatedAt"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Chapter or module within a subject.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 112, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "number": { "type": "integer" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "subjectId", "number", "title"]
+    },
+    "NoteResource": {
+      "title": "NoteResource",
+      "description": "Study material resource with approval status, contributor metadata, and file pointer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "degreeId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "degreeCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "semesterNumber": { "type": "integer" },
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "chapterId": { "type": "string", "maxLength": 112 },
+        "chapterTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "resourceType": {
+          "type": "string",
+          "enum": [
+            "PDF Notes",
+            "Handwritten Notes",
+            "Lecture Notes",
+            "Assignments",
+            "Past Papers",
+            "MCQs",
+            "Important Questions",
+            "Solved Exercises",
+            "Chapter Notes"
+          ]
+        },
+        "fileFormat": { "type": "string", "enum": ["PDF", "DOCX", "PPTX"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "fileUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "fileSizeBytes": { "type": "integer" },
+        "fileHash": { "type": "string", "maxLength": 128 },
+        "contributorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contributorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "downloadCount": { "type": "integer" },
+        "tags": { "type": "array" },
+        "university": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "description",
+        "degreeId",
+        "degreeCode",
+        "semesterNumber",
+        "subjectId",
+        "subjectName",
+        "chapterTitle",
+        "resourceType",
+        "fileFormat",
+        "fileName",
+        "fileUrl",
+        "fileSizeBytes",
+        "contributorUid",
+        "contributorName",
+        "status",
+        "downloadCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UploadRecord": {
+      "title": "UploadRecord",
+      "description": "Audit record tracking student submission moderation lifecycle and SHA-256 hash.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "noteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderName": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 220 },
+        "fileHash": { "type": "string", "maxLength": 128 },
+        "fileSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "noteId", "uploaderUid", "fileName", "fileHash", "fileSizeBytes", "status", "createdAt", "updatedAt"]
+    },
+    "DownloadLog": {
+      "title": "DownloadLog",
+      "description": "Event record created when a resource PDF is downloaded.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "noteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "noteTitle": { "type": "string", "maxLength": 180 },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "noteId", "noteTitle", "createdAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Copyright or inaccurate content report submitted by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "noteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "noteTitle": { "type": "string", "maxLength": 180 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "enum": ["Copyright Violation", "Incorrect Material", "Broken File", "Duplicate Upload", "Other"] },
+        "details": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "noteId", "noteTitle", "reporterUid", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "BookmarkItem": {
+      "title": "BookmarkItem",
+      "description": "Saved favorite note reference stored under the owning user.",
+      "type": "object",
+      "properties": {
+        "noteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "degreeCode": { "type": "string", "maxLength": 24 },
+        "semesterNumber": { "type": "integer" },
+        "subjectName": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noteId", "title", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Message sent via the StudyVault Contact page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "replied", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "subject", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing email PII, readable strictly by owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Admin role directory managed strictly by existing admins."
+    },
+    "/degrees/{degreeId}": {
+      "schema": { "$ref": "#/entities/Degree" },
+      "description": "Academic degree programs readable publicly, writable by admin."
+    },
+    "/semesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/Semester" },
+      "description": "Degree semester definitions (1-8) readable publicly, writable by admin."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Subjects per degree and semester readable publicly, writable by admin."
+    },
+    "/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/Chapter" },
+      "description": "Chapters inside subjects readable publicly, writable by admin."
+    },
+    "/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/NoteResource" },
+      "description": "Notes catalog. Approved notes are public; pending/rejected visible only to contributor and admin."
+    },
+    "/uploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/UploadRecord" },
+      "description": "Upload submission records visible only to uploader and admin."
+    },
+    "/downloads/{downloadId}": {
+      "schema": { "$ref": "#/entities/DownloadLog" },
+      "description": "Download analytics logs; admin reads, public or signed-in creates."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Content copyright/error reports visible to reporter and admin."
+    },
+    "/users/{userId}/bookmarks/{noteId}": {
+      "schema": { "$ref": "#/entities/BookmarkItem" },
+      "description": "User-scoped bookmarked notes."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact form messages; writable publicly with validation, readable by admin only."
+    }
+  }
+}

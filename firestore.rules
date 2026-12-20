@@ -1,0 +1,478 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'faiz9063603@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || (data[field][0] is string && data[field][0].size() <= 48))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'role', 'university', 'degreeCode', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role in ['student', 'admin']
+        && isOptString(data, 'photoUrl', 500)
+        && isOptString(data, 'university', 160)
+        && isOptString(data, 'degreeCode', 32)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDegree(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'description', 'semestersCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'description', 'department', 'semestersCount', 'imageUrl', 'university', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.description is string && data.description.size() <= 600
+        && data.semestersCount is int && data.semestersCount >= 1 && data.semestersCount <= 12
+        && isOptString(data, 'department', 120)
+        && isOptString(data, 'imageUrl', 500)
+        && isOptString(data, 'university', 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSemester(data) {
+      return data.keys().hasAll(['id', 'degreeId', 'number', 'title'])
+        && data.keys().hasOnly(['id', 'degreeId', 'number', 'title', 'focus'])
+        && isValidId(data.id)
+        && isValidId(data.degreeId)
+        && data.number is int && data.number >= 1 && data.number <= 12
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 80
+        && isOptString(data, 'focus', 240);
+    }
+
+    function isValidSubject(data) {
+      return data.keys().hasAll(['id', 'degreeId', 'degreeCode', 'semesterNumber', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'degreeId', 'degreeCode', 'semesterNumber', 'code', 'name', 'description', 'creditHours', 'university', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.degreeId)
+        && data.degreeCode is string && data.degreeCode.size() >= 2 && data.degreeCode.size() <= 24
+        && data.semesterNumber is int && data.semesterNumber >= 1 && data.semesterNumber <= 12
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && isOptString(data, 'code', 32)
+        && isOptString(data, 'description', 400)
+        && (!('creditHours' in data) || (data.creditHours is int && data.creditHours >= 1 && data.creditHours <= 12))
+        && isOptString(data, 'university', 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChapter(data) {
+      return data.keys().hasAll(['id', 'subjectId', 'number', 'title'])
+        && data.keys().hasOnly(['id', 'subjectId', 'number', 'title', 'summary'])
+        && isValidId(data.id)
+        && isValidId(data.subjectId)
+        && data.number is int && data.number >= 1 && data.number <= 50
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && isOptString(data, 'summary', 400);
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'title', 'description', 'degreeId', 'degreeCode',
+          'semesterNumber', 'subjectId', 'subjectName', 'chapterTitle',
+          'resourceType', 'fileFormat', 'fileName', 'fileUrl', 'fileSizeBytes',
+          'contributorUid', 'contributorName', 'status', 'downloadCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slug', 'title', 'description', 'degreeId', 'degreeCode',
+          'semesterNumber', 'subjectId', 'subjectName', 'chapterId', 'chapterTitle',
+          'resourceType', 'fileFormat', 'fileName', 'fileUrl', 'fileSizeBytes', 'fileHash',
+          'contributorUid', 'contributorName', 'status', 'rejectionReason', 'downloadCount',
+          'tags', 'university', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 160
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1200
+        && isValidId(data.degreeId)
+        && data.degreeCode is string && data.degreeCode.size() >= 2 && data.degreeCode.size() <= 24
+        && data.semesterNumber is int && data.semesterNumber >= 1 && data.semesterNumber <= 12
+        && isValidId(data.subjectId)
+        && data.subjectName is string && data.subjectName.size() >= 2 && data.subjectName.size() <= 140
+        && isOptString(data, 'chapterId', 112)
+        && data.chapterTitle is string && data.chapterTitle.size() >= 2 && data.chapterTitle.size() <= 160
+        && data.resourceType in [
+          'PDF Notes', 'Handwritten Notes', 'Lecture Notes', 'Assignments',
+          'Past Papers', 'MCQs', 'Important Questions', 'Solved Exercises', 'Chapter Notes'
+        ]
+        && data.fileFormat in ['PDF', 'DOCX', 'PPTX']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 220
+        && data.fileUrl is string && data.fileUrl.size() >= 1 && data.fileUrl.size() <= 500
+        && data.fileSizeBytes is int && data.fileSizeBytes >= 1 && data.fileSizeBytes <= 20971520
+        && isOptString(data, 'fileHash', 128)
+        && isValidId(data.contributorUid)
+        && data.contributorName is string && data.contributorName.size() >= 1 && data.contributorName.size() <= 120
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptString(data, 'rejectionReason', 400)
+        && data.downloadCount is int && data.downloadCount >= 0
+        && isOptStringList(data, 'tags', 10)
+        && isOptString(data, 'university', 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUpload(data) {
+      return data.keys().hasAll(['id', 'noteId', 'uploaderUid', 'fileName', 'fileHash', 'fileSizeBytes', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'noteId', 'uploaderUid', 'uploaderName', 'fileName', 'fileHash', 'fileSizeBytes', 'status', 'reviewedBy', 'reviewNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.noteId)
+        && isValidId(data.uploaderUid)
+        && isOptString(data, 'uploaderName', 120)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 220
+        && data.fileHash is string && data.fileHash.size() >= 8 && data.fileHash.size() <= 128
+        && data.fileSizeBytes is int && data.fileSizeBytes >= 1 && data.fileSizeBytes <= 20971520
+        && data.status in ['pending', 'approved', 'rejected']
+        && isOptString(data, 'reviewedBy', 128)
+        && isOptString(data, 'reviewNote', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDownload(data) {
+      return data.keys().hasAll(['id', 'noteId', 'noteTitle', 'createdAt'])
+        && data.keys().hasOnly(['id', 'noteId', 'noteTitle', 'userUid', 'createdAt'])
+        && isValidId(data.id)
+        && data.noteId is string && data.noteId.size() >= 1 && data.noteId.size() <= 128
+        && data.noteTitle is string && data.noteTitle.size() >= 1 && data.noteTitle.size() <= 180
+        && isOptString(data, 'userUid', 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'noteId', 'noteTitle', 'reporterUid', 'reason', 'details', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'noteId', 'noteTitle', 'reporterUid', 'reporterName', 'reason', 'details', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.noteId is string && data.noteId.size() >= 1 && data.noteId.size() <= 128
+        && data.noteTitle is string && data.noteTitle.size() >= 1 && data.noteTitle.size() <= 180
+        && isValidId(data.reporterUid)
+        && isOptString(data, 'reporterName', 120)
+        && data.reason in ['Copyright Violation', 'Incorrect Material', 'Broken File', 'Duplicate Upload', 'Other']
+        && data.details is string && data.details.size() >= 5 && data.details.size() <= 1000
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['noteId', 'title', 'createdAt'])
+        && data.keys().hasOnly(['noteId', 'title', 'degreeCode', 'semesterNumber', 'subjectName', 'createdAt'])
+        && data.noteId is string && data.noteId.size() >= 1 && data.noteId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && isOptString(data, 'degreeCode', 24)
+        && (!('semesterNumber' in data) || (data.semesterNumber is int && data.semesterNumber >= 1 && data.semesterNumber <= 12))
+        && isOptString(data, 'subjectName', 140)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 2000
+        && data.status in ['new', 'replied', 'archived']
+        && data.createdAt is timestamp;
+    }
+
+    // --- Healthcheck read used on app boot ---
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // --- Profiles (PII isolated to owner & admin) ---
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'student' || isAdmin());
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'university', 'degreeCode', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Admin Grants ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminGrant(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Academic Hierarchy (Public Read, Admin Write) ---
+    match /degrees/{degreeId} {
+      allow get: if isValidId(degreeId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(degreeId)
+        && isValidDegree(incoming())
+        && incoming().id == degreeId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(degreeId)
+        && isValidDegree(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(degreeId) && isAdmin();
+    }
+
+    match /semesters/{semesterId} {
+      allow get: if isValidId(semesterId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(semesterId)
+        && isValidSemester(incoming())
+        && incoming().id == semesterId;
+      allow delete: if isValidId(semesterId) && isAdmin();
+    }
+
+    match /subjects/{subjectId} {
+      allow get: if isValidId(subjectId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(subjectId)
+        && isValidSubject(incoming())
+        && incoming().id == subjectId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(subjectId)
+        && isValidSubject(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(subjectId) && isAdmin();
+    }
+
+    match /chapters/{chapterId} {
+      allow get: if isValidId(chapterId);
+      allow list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(chapterId)
+        && isValidChapter(incoming())
+        && incoming().id == chapterId;
+      allow delete: if isValidId(chapterId) && isAdmin();
+    }
+
+    // --- Notes Catalog (Approved public; Pending/Rejected owner or admin only) ---
+    match /notes/{noteId} {
+      allow get: if isValidId(noteId) && (
+        existing().status == 'approved' ||
+        (isSignedIn() && existing().contributorUid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if existing().status == 'approved'
+        || (isSignedIn() && existing().contributorUid == request.auth.uid)
+        || isAdmin();
+      allow create: if isVerified()
+        && isValidId(noteId)
+        && isValidNote(incoming())
+        && incoming().id == noteId
+        && incoming().contributorUid == request.auth.uid
+        && incoming().downloadCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().status == 'pending');
+      allow update: if isValidId(noteId)
+        && isValidNote(incoming())
+        && (
+          isAdmin() ||
+          (
+            isVerified() &&
+            existing().contributorUid == request.auth.uid &&
+            existing().status != 'approved' &&
+            incoming().status == 'pending' &&
+            incoming().contributorUid == existing().contributorUid &&
+            incoming().downloadCount == existing().downloadCount &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'chapterId', 'chapterTitle',
+              'subjectId', 'subjectName', 'degreeId', 'degreeCode',
+              'semesterNumber', 'resourceType', 'tags', 'status', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().status == 'approved' &&
+            incoming().downloadCount == existing().downloadCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount'])
+          )
+        );
+      allow delete: if isValidId(noteId) && isAdmin();
+    }
+
+    // --- Student Upload Audit Queue ---
+    match /uploads/{uploadId} {
+      allow get: if isValidId(uploadId) && (
+        (isSignedIn() && existing().uploaderUid == request.auth.uid) || isAdmin()
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().uploaderUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(uploadId)
+        && isValidUpload(incoming())
+        && incoming().id == uploadId
+        && incoming().uploaderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().status == 'pending');
+      allow update: if isAdmin()
+        && isValidId(uploadId)
+        && isValidUpload(incoming())
+        && incoming().uploaderUid == existing().uploaderUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewNote', 'updatedAt']);
+      allow delete: if isValidId(uploadId) && isAdmin();
+    }
+
+    // --- Download Analytics ---
+    match /downloads/{downloadId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(downloadId)
+        && isValidDownload(incoming())
+        && incoming().id == downloadId
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // --- Content Reports ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        (isSignedIn() && existing().reporterUid == request.auth.uid) || isAdmin()
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().reporterUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- User Bookmarks ---
+    match /users/{userId}/bookmarks/{noteId} {
+      allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isValidId(noteId)
+        && isOwner(userId)
+        && isValidBookmark(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+    }
+
+    // --- Contact Form Messages ---
+    match /contactMessages/{messageId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().id == messageId
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+  }
+}
